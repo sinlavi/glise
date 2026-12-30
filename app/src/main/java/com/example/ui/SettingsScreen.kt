@@ -412,6 +412,34 @@ fun SettingsScreen(
                     testTag = "dropdown_arp_octaves"
                 )
 
+                val metro = state.metronomeConfig
+                TwoColumnRow(
+                    left = {
+                        MaterialDropdownField(
+                            label = "Metronome meter",
+                            selectedText = when (metro.beatsPerBar) {
+                                2 -> "2/4"
+                                3 -> "3/4"
+                                6 -> "6/8"
+                                else -> "4/4"
+                            },
+                            options = listOf(2, 3, 4, 6),
+                            optionLabel = { if (it == 6) "6/8" else "$it/4" },
+                            selectedOption = metro.beatsPerBar,
+                            onSelect = viewModel::setBeatsPerBar,
+                            testTag = "dropdown_metro_meter"
+                        )
+                    },
+                    right = {
+                        NougatSlider(
+                            label = "Metronome click volume",
+                            valueText = "${(metro.volume * 100).roundToInt()}%",
+                            value = metro.volume,
+                            onValueChange = viewModel::setMetronomeVolume
+                        )
+                    }
+                )
+
                 TwoColumnRow(
                     left = {
                         NougatSlider(

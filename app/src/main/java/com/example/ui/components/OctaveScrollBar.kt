@@ -5,8 +5,6 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,25 +46,29 @@ import com.example.ui.theme.NougatDivider
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
+import kotlin.math.abs
 
 /**
  * Pure Material 2 horizontal octave scroll track spanning octaves 1..7.
+ * - Single-finger tap or drag: smoothly scroll the visible octave range.
+ * - Two-finger pinch horizontally: zoom visible octave span (0.75..4.0 octaves).
  */
 @Composable
 fun OctaveScrollBar(
     scaleConfig: ScaleConfig,
     onScrollOctave: (Float) -> Unit,
     onShiftOctave: (Int) -> Unit,
+    onPinchZoom: (scaleFactor: Float, anchorNormalizedX: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val minOct = SynthViewModel.MIN_OCTAVE
     val maxOctTop = SynthViewModel.MAX_OCTAVE_TOP
     val totalRange = maxOctTop - minOct
     val span = scaleConfig.spanOctaves
-    val maxStart = (maxOctTop - span).coerceAtLeast(minOct)
 
     val currentSpan by rememberUpdatedState(span)
     val currentOnScroll by rememberUpdatedState(onScrollOctave)
+    val currentOnPinchZoom by rememberUpdatedState(onPinchZoom)
 
     val tickPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -85,7 +88,7 @@ fun OctaveScrollBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(36.dp)
             .background(NougatAppBar),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -112,20 +115,52 @@ fun OctaveScrollBar(
                 .fillMaxHeight()
                 .background(NougatBarDark)
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val tappedCenter = minOct + (offset.x / w) * totalRange
-                        val targetStart = (tappedCenter - currentSpan / 2f).coerceIn(minOct, maxStart)
-                        currentOnScroll(targetStart)
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val draggedCenter = minOct + (change.position.x / w) * totalRange
-                        val targetStart = (draggedCenter - currentSpan / 2f).coerceIn(minOct, maxStart)
-                        currentOnScroll(targetStart)
+                    awaitPointerEventScope {
+                        var prevPinchSpan = -1f
+                        var wasPinching = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val pressed = event.changes.filter { it.pressed }
+
+                            if (pressed.size >= 2) {
+                                val x0 = pressed[0].position.x
+                                val x1 = pressed[1].position.x
+                                val horizSpan = abs(x1 - x0).coerceAtLeast(1f)
+                                val anchorNorm = (((x0 + x1) * 0.5f) / w).coerceIn(0f, 1f)
+
+                                if (!wasPinching || prevPinchSpan < 1f) {
+                                    wasPinching = true
+                                    prevPinchSpan = horizSpan
+                                } else {
+                                    val factor = (horizSpan / prevPinchSpan).coerceIn(0.8f, 1.25f)
+                                    if (abs(factor - 1f) > 0.004f) {
+                                        currentOnPinchZoom(factor, anchorNorm)
+                                    }
+                                    prevPinchSpan = horizSpan
+                                }
+                                for (c in pressed) c.consume()
+                            } else if (pressed.size == 1) {
+                                if (wasPinching) {
+                                    // Wait until all fingers lift before resuming single-finger scroll
+                                    pressed[0].consume()
+                                } else {
+                                    val change = pressed[0]
+                                    if (event.type == PointerEventType.Press || event.type == PointerEventType.Move) {
+                                        val normX = (change.position.x / w).coerceIn(0f, 1f)
+                                        val targetCenter = minOct + normX * totalRange
+                                        val maxStart = (maxOctTop - currentSpan).coerceAtLeast(minOct)
+                                        val targetStart = (targetCenter - currentSpan / 2f).coerceIn(minOct, maxStart)
+                                        currentOnScroll(targetStart)
+                                        change.consume()
+                                    }
+                                }
+                            } else {
+                                wasPinching = false
+                                prevPinchSpan = -1f
+                            }
+                        }
                     }
                 }
                 .testTag("octave_scroll_track")
@@ -164,7 +199,7 @@ fun OctaveScrollBar(
                     drawContext.canvas.nativeCanvas.drawText(
                         "$rootName$oct",
                         centerX,
-                        h * 0.65f,
+                        h * 0.64f,
                         if (insideThumb) activeTickPaint else tickPaint
                     )
                 }

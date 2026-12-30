@@ -9,6 +9,7 @@ import com.example.audio.ArpConfig
 import com.example.audio.Arpeggiator
 import com.example.audio.FactoryPresets
 import com.example.audio.KeyLabelMode
+import com.example.audio.MetronomeConfig
 import com.example.audio.RecordingInfo
 import com.example.audio.ScaleConfig
 import com.example.audio.SynthEngine
@@ -16,6 +17,8 @@ import com.example.audio.SynthPatch
 import com.example.audio.WavRecorder
 import com.example.data.PresetRepository
 import com.example.data.SessionPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,10 +39,13 @@ data class SynthUiState(
     val screen: AppScreen = AppScreen.KEYBOARD,
     val playMode: PlayMode = PlayMode.KEYS,
     val keyLabelMode: KeyLabelMode = KeyLabelMode.FULL,
+    val topBarVisible: Boolean = true,
     val showExprStrips: Boolean = true,
     val pitchBendRange: Float = 2f,
     val modWheelValue: Float = 0f,
     val arpConfig: ArpConfig = ArpConfig(),
+    val metronomeConfig: MetronomeConfig = MetronomeConfig(),
+    val currentBeat: Int = -1,
     val patch: SynthPatch = FactoryPresets.ALL.first(),
     val scaleConfig: ScaleConfig = ScaleConfig(),
     val holdMode: Boolean = false,
@@ -67,6 +73,8 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
     private val wavRecorder = WavRecorder(application)
     private val arpeggiator = Arpeggiator(engine, viewModelScope)
     private var mediaPlayer: MediaPlayer? = null
+    private var metroJob: Job? = null
+    private val tapTimestamps = ArrayDeque<Long>()
 
     private val _uiState = MutableStateFlow(buildInitialState())
     val uiState: StateFlow<SynthUiState> = _uiState.asStateFlow()
@@ -83,6 +91,7 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
             showExprStrips = saved.showExprStrips,
             pitchBendRange = saved.pitchBendRange,
             arpConfig = saved.arpConfig,
+            metronomeConfig = saved.metronomeConfig,
             patch = restoredPatch,
             scaleConfig = saved.scaleConfig,
             userPresets = userPresets,
@@ -96,6 +105,7 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
         engine.updatePatch(init.patch)
         engine.updateTuningA4(init.scaleConfig.tuningA4Hz)
         engine.setPitchBendRange(init.pitchBendRange)
+        engine.setMetronomeVolume(init.metronomeConfig.volume)
         arpeggiator.updateConfig(init.arpConfig)
 
         viewModelScope.launch {
@@ -121,11 +131,20 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
     fun startAudio() = engine.start()
 
     fun stopAudio() {
+        stopMetronomeLoop()
         arpeggiator.clearHeldKeys()
         if (wavRecorder.isRecording) {
             stopRecording()
         }
         engine.stop()
+    }
+
+    fun toggleTopBar() {
+        _uiState.update { it.copy(topBarVisible = !it.topBarVisible) }
+    }
+
+    fun setTopBarVisible(visible: Boolean) {
+        _uiState.update { it.copy(topBarVisible = visible) }
     }
 
     fun showKeyboard() {
@@ -213,6 +232,94 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleArp() {
         updateArp { it.copy(enabled = !it.enabled) }
+    }
+
+    fun setBpm(bpm: Int) {
+        updateArp { it.copy(bpm = bpm.coerceIn(40, 240)) }
+    }
+
+    fun tapTempo() {
+        val now = System.currentTimeMillis()
+        val last = tapTimestamps.lastOrNull()
+        if (last != null && now - last > 2000L) {
+            tapTimestamps.clear()
+        }
+        tapTimestamps.addLast(now)
+        while (tapTimestamps.size > 5) {
+            tapTimestamps.removeFirst()
+        }
+        if (tapTimestamps.size >= 2) {
+            val intervals = tapTimestamps.zipWithNext { a, b -> (b - a).toFloat() }
+            val avgMs = intervals.average().toFloat()
+            if (avgMs > 1f) {
+                val bpm = (60_000f / avgMs).roundToInt().coerceIn(40, 240)
+                setBpm(bpm)
+            }
+        }
+    }
+
+    fun toggleMetronome() {
+        val nextEnabled = !_uiState.value.metronomeConfig.enabled
+        _uiState.update { state ->
+            state.copy(
+                metronomeConfig = state.metronomeConfig.copy(enabled = nextEnabled),
+                currentBeat = if (nextEnabled) 0 else -1
+            )
+        }
+        if (nextEnabled) {
+            startMetronomeLoop()
+        } else {
+            stopMetronomeLoop()
+        }
+    }
+
+    fun setBeatsPerBar(beats: Int) {
+        val clamped = beats.coerceIn(2, 6)
+        _uiState.update { state ->
+            val updated = state.metronomeConfig.copy(beatsPerBar = clamped)
+            sessionPrefs.saveMetronomeConfig(updated)
+            state.copy(metronomeConfig = updated)
+        }
+    }
+
+    fun setMetronomeVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        engine.setMetronomeVolume(clamped)
+        _uiState.update { state ->
+            val updated = state.metronomeConfig.copy(volume = clamped)
+            sessionPrefs.saveMetronomeConfig(updated)
+            state.copy(metronomeConfig = updated)
+        }
+    }
+
+    private fun startMetronomeLoop() {
+        metroJob?.cancel()
+        metroJob = viewModelScope.launch(Dispatchers.Default) {
+            var beat = 0
+            while (isActive && _uiState.value.metronomeConfig.enabled) {
+                val cur = _uiState.value
+                val beatsPerBar = cur.metronomeConfig.beatsPerBar.coerceIn(2, 6)
+                val bpm = cur.arpConfig.bpm.coerceIn(40, 240)
+                val beatIndex = beat % beatsPerBar
+                engine.triggerMetronomeClick(accent = beatIndex == 0)
+                _uiState.update { it.copy(currentBeat = beatIndex) }
+                beat = (beatIndex + 1) % beatsPerBar
+                val intervalMs = (60_000f / bpm).toLong().coerceIn(250L, 1500L)
+                delay(intervalMs)
+            }
+            _uiState.update { it.copy(currentBeat = -1) }
+        }
+    }
+
+    private fun stopMetronomeLoop() {
+        metroJob?.cancel()
+        metroJob = null
+        _uiState.update {
+            it.copy(
+                metronomeConfig = it.metronomeConfig.copy(enabled = false),
+                currentBeat = -1
+            )
+        }
     }
 
     fun updateArp(transform: (ArpConfig) -> ArpConfig) {
@@ -418,6 +525,7 @@ class SynthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        stopMetronomeLoop()
         arpeggiator.stop()
         if (wavRecorder.isRecording) {
             wavRecorder.stop()

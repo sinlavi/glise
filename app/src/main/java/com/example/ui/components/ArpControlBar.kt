@@ -3,23 +3,19 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.Divider
 import androidx.compose.material.DropdownMenu
 import androidx.compose.material.DropdownMenuItem
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,11 +37,11 @@ import com.example.ui.theme.SystemMonoFamily
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 /**
  * Slim flat Material 2 arpeggiator strip shown directly below the octave scroll bar when ARP is active.
+ * Tempo (BPM) is unified inside the top navbar alongside the metronome.
  */
 @Composable
 fun ArpControlBar(
@@ -61,176 +57,144 @@ fun ArpControlBar(
         elevation = 2.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        ColumnLikeRow(
-            content = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "ARP",
-                        style = MaterialTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
-                        ),
-                        color = TealAccent,
-                        modifier = Modifier.padding(end = 2.dp)
-                    )
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "ARP",
+                    style = MaterialTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.5.sp
+                    ),
+                    color = TealAccent
+                )
 
-                    // BPM stepper
-                    IconButton(
-                        onClick = { onUpdate { it.copy(bpm = (it.bpm - 5).coerceAtLeast(40)) } },
-                        modifier = Modifier.testTag("arp_bpm_minus")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Decrease BPM",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = "${config.bpm} BPM",
-                        style = MaterialTheme.typography.caption.copy(
-                            fontFamily = SystemMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        ),
-                        color = TextPrimary
-                    )
-                    IconButton(
-                        onClick = { onUpdate { it.copy(bpm = (it.bpm + 5).coerceAtMost(240)) } },
-                        modifier = Modifier.testTag("arp_bpm_plus")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Increase BPM",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                Text(
+                    text = "${config.bpm} BPM",
+                    style = MaterialTheme.typography.caption.copy(
+                        fontFamily = SystemMonoFamily,
+                        fontSize = 10.5.sp
+                    ),
+                    color = TextMuted
+                )
 
-                    // Mode dropdown
-                    Box {
-                        TextButton(
-                            onClick = { modeExpanded = true },
-                            modifier = Modifier.testTag("arp_mode_button")
-                        ) {
-                            Text(
-                                text = config.mode.label,
-                                style = MaterialTheme.typography.button.copy(fontSize = 11.sp),
-                                color = TealAccent
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = modeExpanded,
-                            onDismissRequest = { modeExpanded = false },
-                            modifier = Modifier.background(NougatSurface)
-                        ) {
-                            ArpMode.entries.forEach { m ->
-                                DropdownMenuItem(
-                                    onClick = {
-                                        onUpdate { it.copy(mode = m) }
-                                        modeExpanded = false
-                                    }
-                                ) {
-                                    Text(
-                                        text = m.displayName,
-                                        color = if (m == config.mode) TealAccent else TextPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
+                Spacer(modifier = Modifier.weight(1f))
 
-                    // Division dropdown
-                    Box {
-                        TextButton(
-                            onClick = { divExpanded = true },
-                            modifier = Modifier.testTag("arp_div_button")
-                        ) {
-                            Text(
-                                text = config.division.label,
-                                style = MaterialTheme.typography.button.copy(
-                                    fontFamily = SystemMonoFamily,
-                                    fontSize = 11.sp
-                                ),
-                                color = TealAccent
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = divExpanded,
-                            onDismissRequest = { divExpanded = false },
-                            modifier = Modifier.background(NougatSurface)
-                        ) {
-                            ArpDivision.entries.forEach { d ->
-                                DropdownMenuItem(
-                                    onClick = {
-                                        onUpdate { it.copy(division = d) }
-                                        divExpanded = false
-                                    }
-                                ) {
-                                    Text(
-                                        text = d.label,
-                                        color = if (d == config.division) TealAccent else TextPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Octaves cycle
+                // Mode dropdown
+                Box {
                     TextButton(
-                        onClick = {
-                            onUpdate { it.copy(octaves = if (it.octaves >= 3) 1 else it.octaves + 1) }
-                        },
-                        modifier = Modifier.testTag("arp_oct_button")
+                        onClick = { modeExpanded = true },
+                        modifier = Modifier.testTag("arp_mode_button")
                     ) {
                         Text(
-                            text = "${config.octaves} OCT",
-                            style = MaterialTheme.typography.button.copy(fontSize = 10.5.sp),
-                            color = TextPrimary
+                            text = "MODE ${config.mode.label}",
+                            style = MaterialTheme.typography.button.copy(fontSize = 11.sp),
+                            color = TealAccent
                         )
                     }
-
-                    // Gate cycle
-                    TextButton(
-                        onClick = {
-                            onUpdate {
-                                val next = when {
-                                    it.gate < 0.35f -> 0.5f
-                                    it.gate < 0.65f -> 0.75f
-                                    it.gate < 0.85f -> 0.92f
-                                    else -> 0.25f
-                                }
-                                it.copy(gate = next)
-                            }
-                        },
-                        modifier = Modifier.testTag("arp_gate_button")
+                    DropdownMenu(
+                        expanded = modeExpanded,
+                        onDismissRequest = { modeExpanded = false },
+                        modifier = Modifier.background(NougatSurface)
                     ) {
-                        Text(
-                            text = "G ${(config.gate * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.button.copy(
-                                fontFamily = SystemMonoFamily,
-                                fontSize = 10.5.sp
-                            ),
-                            color = TextMuted
-                        )
+                        ArpMode.entries.forEach { m ->
+                            DropdownMenuItem(
+                                onClick = {
+                                    onUpdate { it.copy(mode = m) }
+                                    modeExpanded = false
+                                }
+                            ) {
+                                Text(
+                                    text = m.displayName,
+                                    color = if (m == config.mode) TealAccent else TextPrimary
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        )
-    }
-}
 
-@Composable
-private fun ColumnLikeRow(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.Column {
-        content()
-        Divider(color = NougatDivider, thickness = 1.dp)
+                // Division dropdown
+                Box {
+                    TextButton(
+                        onClick = { divExpanded = true },
+                        modifier = Modifier.testTag("arp_div_button")
+                    ) {
+                        Text(
+                            text = "DIV ${config.division.label}",
+                            style = MaterialTheme.typography.button.copy(
+                                fontFamily = SystemMonoFamily,
+                                fontSize = 11.sp
+                            ),
+                            color = TealAccent
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = divExpanded,
+                        onDismissRequest = { divExpanded = false },
+                        modifier = Modifier.background(NougatSurface)
+                    ) {
+                        ArpDivision.entries.forEach { d ->
+                            DropdownMenuItem(
+                                onClick = {
+                                    onUpdate { it.copy(division = d) }
+                                    divExpanded = false
+                                }
+                            ) {
+                                Text(
+                                    text = d.label,
+                                    color = if (d == config.division) TealAccent else TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Octaves cycle
+                TextButton(
+                    onClick = {
+                        onUpdate { it.copy(octaves = if (it.octaves >= 3) 1 else it.octaves + 1) }
+                    },
+                    modifier = Modifier.testTag("arp_oct_button")
+                ) {
+                    Text(
+                        text = "${config.octaves} OCT",
+                        style = MaterialTheme.typography.button.copy(fontSize = 10.5.sp),
+                        color = TextPrimary
+                    )
+                }
+
+                // Gate cycle
+                TextButton(
+                    onClick = {
+                        onUpdate {
+                            val next = when {
+                                it.gate < 0.35f -> 0.5f
+                                it.gate < 0.65f -> 0.75f
+                                it.gate < 0.85f -> 0.92f
+                                else -> 0.25f
+                            }
+                            it.copy(gate = next)
+                        }
+                    },
+                    modifier = Modifier.testTag("arp_gate_button")
+                ) {
+                    Text(
+                        text = "GATE ${(config.gate * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.button.copy(
+                            fontFamily = SystemMonoFamily,
+                            fontSize = 10.5.sp
+                        ),
+                        color = TextMuted
+                    )
+                }
+            }
+            Divider(color = NougatDivider, thickness = 1.dp)
+        }
     }
 }

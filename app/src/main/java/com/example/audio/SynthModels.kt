@@ -453,6 +453,12 @@ data class ArpConfig(
     val gate: Float = 0.6f
 )
 
+data class MetronomeConfig(
+    val enabled: Boolean = false,
+    val beatsPerBar: Int = 4,
+    val volume: Float = 0.7f
+)
+
 data class RecordingInfo(
     val fileName: String,
     val path: String,

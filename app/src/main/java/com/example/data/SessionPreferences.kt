@@ -5,6 +5,7 @@ import com.example.audio.ArpConfig
 import com.example.audio.ArpDivision
 import com.example.audio.ArpMode
 import com.example.audio.KeyLabelMode
+import com.example.audio.MetronomeConfig
 import com.example.audio.ScaleConfig
 import com.example.ui.PlayMode
 
@@ -15,7 +16,8 @@ data class SavedSession(
     val keyLabelMode: KeyLabelMode = KeyLabelMode.FULL,
     val showExprStrips: Boolean = true,
     val pitchBendRange: Float = 2f,
-    val arpConfig: ArpConfig = ArpConfig()
+    val arpConfig: ArpConfig = ArpConfig(),
+    val metronomeConfig: MetronomeConfig = MetronomeConfig()
 )
 
 /**
@@ -59,6 +61,12 @@ class SessionPreferences(context: Context) {
             gate = prefs.getFloat(KEY_ARP_GATE, 0.6f).coerceIn(0.2f, 0.95f)
         )
 
+        val metronomeConfig = MetronomeConfig(
+            enabled = false, // never click unexpectedly on cold launch
+            beatsPerBar = prefs.getInt(KEY_METRO_BEATS, 4).coerceIn(2, 6),
+            volume = prefs.getFloat(KEY_METRO_VOL, 0.7f).coerceIn(0f, 1f)
+        )
+
         return SavedSession(
             lastPatchId = prefs.getString(KEY_PATCH_ID, "") ?: "",
             scaleConfig = scaleConfig,
@@ -66,7 +74,8 @@ class SessionPreferences(context: Context) {
             keyLabelMode = keyLabelMode,
             showExprStrips = prefs.getBoolean(KEY_SHOW_STRIPS, true),
             pitchBendRange = prefs.getFloat(KEY_PB_RANGE, 2f).coerceIn(1f, 24f),
-            arpConfig = arpConfig
+            arpConfig = arpConfig,
+            metronomeConfig = metronomeConfig
         )
     }
 
@@ -113,6 +122,13 @@ class SessionPreferences(context: Context) {
             .apply()
     }
 
+    fun saveMetronomeConfig(metro: MetronomeConfig) {
+        prefs.edit()
+            .putInt(KEY_METRO_BEATS, metro.beatsPerBar)
+            .putFloat(KEY_METRO_VOL, metro.volume)
+            .apply()
+    }
+
     companion object {
         private const val KEY_PATCH_ID = "last_patch_id"
         private const val KEY_ROOT_PC = "root_pitch_class"
@@ -132,5 +148,7 @@ class SessionPreferences(context: Context) {
         private const val KEY_ARP_DIV = "arp_div"
         private const val KEY_ARP_OCTAVES = "arp_octaves"
         private const val KEY_ARP_GATE = "arp_gate"
+        private const val KEY_METRO_BEATS = "metro_beats"
+        private const val KEY_METRO_VOL = "metro_vol"
     }
 }

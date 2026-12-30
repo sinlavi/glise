@@ -42,7 +42,6 @@ import com.example.ui.theme.NougatDivider
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TextPrimary
 import kotlin.math.abs
-import kotlin.math.hypot
 
 private data class ActiveTouch(
     val normalizedX: Float,
@@ -58,7 +57,7 @@ private data class ActiveTouch(
  *   Keys in the active scale are crisp & highlighted; non-scale keys are visibly muted; microtonal steps use amber.
  * - [PlayMode.SLIDE]: Continuous unquantized pitch sliding (microtonal!) on a solid flat surface.
  * - Full key labels configurable via [KeyLabelMode] (default: Note + Octave + Scale Degree).
- * - Two-finger pinch-to-zoom smoothly resizing key widths between 0.75 and 4.0 octaves.
+ * - Pure multi-touch playing surface (pinch-to-zoom lives on OctaveScrollBar so chords are never interrupted).
  */
 @Composable
 fun GradientPitchRibbon(
@@ -69,7 +68,6 @@ fun GradientPitchRibbon(
     onNoteDown: (pointerId: Int, midi: Float, normalizedY: Float, ribbonIndex: Int) -> Unit,
     onNoteSlide: (pointerId: Int, midi: Float, normalizedY: Float) -> Unit,
     onNoteUp: (pointerId: Int) -> Unit,
-    onPinchZoom: (scaleFactor: Float, anchorNormalizedX: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (scaleConfig.dualRibbon) {
@@ -87,7 +85,6 @@ fun GradientPitchRibbon(
                 onNoteDown = onNoteDown,
                 onNoteSlide = onNoteSlide,
                 onNoteUp = onNoteUp,
-                onPinchZoom = onPinchZoom,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -103,7 +100,6 @@ fun GradientPitchRibbon(
                 onNoteDown = onNoteDown,
                 onNoteSlide = onNoteSlide,
                 onNoteUp = onNoteUp,
-                onPinchZoom = onPinchZoom,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -121,7 +117,6 @@ fun GradientPitchRibbon(
             onNoteDown = onNoteDown,
             onNoteSlide = onNoteSlide,
             onNoteUp = onNoteUp,
-            onPinchZoom = onPinchZoom,
             modifier = modifier
                 .fillMaxSize()
                 .testTag("pitch_ribbon_main")
@@ -140,7 +135,6 @@ private fun SinglePlayingStrip(
     onNoteDown: (pointerId: Int, midi: Float, normalizedY: Float, ribbonIndex: Int) -> Unit,
     onNoteSlide: (pointerId: Int, midi: Float, normalizedY: Float) -> Unit,
     onNoteUp: (pointerId: Int) -> Unit,
-    onPinchZoom: (scaleFactor: Float, anchorNormalizedX: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeScale = scaleConfig.scale
@@ -165,7 +159,6 @@ private fun SinglePlayingStrip(
     val currentOnDown by rememberUpdatedState(onNoteDown)
     val currentOnSlide by rememberUpdatedState(onNoteSlide)
     val currentOnUp by rememberUpdatedState(onNoteUp)
-    val currentOnPinchZoom by rememberUpdatedState(onPinchZoom)
 
     val touches = remember { mutableStateMapOf<Long, ActiveTouch>() }
 
@@ -279,59 +272,12 @@ private fun SinglePlayingStrip(
             .pointerInput(ribbonIndex) {
                 awaitPointerEventScope {
                     val activePointers = mutableSetOf<Long>()
-                    var prevPinchSpan = -1f
-                    var initialPinchSpan = -1f
-                    var isPinching = false
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
                         val keyList = currentKeys
-
-                        // Detect two-finger pinch-to-zoom without breaking stationary 2-note chords
-                        val pressedChanges = event.changes.filter { it.pressed }
-                        if (pressedChanges.size == 2) {
-                            val p0 = pressedChanges[0].position
-                            val p1 = pressedChanges[1].position
-                            val span = hypot(p1.x - p0.x, p1.y - p0.y)
-                            val anchorX = (((p0.x + p1.x) * 0.5f) / w).coerceIn(0f, 1f)
-
-                            if (initialPinchSpan < 0f) {
-                                initialPinchSpan = span
-                                prevPinchSpan = span
-                            } else {
-                                if (!isPinching && abs(span - initialPinchSpan) > 28.dp.toPx()) {
-                                    isPinching = true
-                                    for (pid in activePointers.toList()) {
-                                        val audioId = ((ribbonIndex shl 20) xor (pid.toInt() and 0xFFFFF))
-                                        currentOnUp(audioId)
-                                        touches.remove(pid)
-                                    }
-                                    prevPinchSpan = span
-                                }
-                                if (isPinching && prevPinchSpan > 1f) {
-                                    val factor = (span / prevPinchSpan).coerceIn(0.8f, 1.25f)
-                                    if (abs(factor - 1f) > 0.004f) {
-                                        currentOnPinchZoom(factor, anchorX)
-                                    }
-                                    prevPinchSpan = span
-                                    for (c in pressedChanges) c.consume()
-                                    continue
-                                }
-                            }
-                        } else {
-                            initialPinchSpan = -1f
-                            prevPinchSpan = -1f
-                            if (isPinching && pressedChanges.isEmpty()) {
-                                isPinching = false
-                            }
-                        }
-
-                        if (isPinching) {
-                            for (c in event.changes) c.consume()
-                            continue
-                        }
 
                         for (change in event.changes) {
                             val id = change.id.value

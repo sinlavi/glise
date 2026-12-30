@@ -72,6 +72,8 @@ class SynthEngine {
     private val pitchBendRef = AtomicReference(0f) // normalized -1f..+1f
     private val pitchBendRangeRef = AtomicReference(2f) // semitones
     private val modWheelRef = AtomicReference(0f) // normalized 0f..1f
+    private val metroTrigger = AtomicInteger(0) // 0=idle, 1=normal, 2=accent
+    private val metroVolumeRef = AtomicReference(0.7f)
     @Volatile var wavRecorder: WavRecorder? = null
 
     private val voices = Array(MAX_VOICES) { i ->
@@ -128,6 +130,11 @@ class SynthEngine {
     private var dcPrevInR = 0f
     private var dcPrevOutR = 0f
 
+    // Dry metronome woodblock click state (audio thread only)
+    private var metroPhase = 0f
+    private var metroFreq = 880f
+    private var metroEnv = 0f
+
     // Reusable PCM output buffer
     private val pcmBuffer = ShortArray(BLOCK_SIZE * 2)
 
@@ -167,6 +174,14 @@ class SynthEngine {
 
     fun setModWheel(value: Float) {
         modWheelRef.set(value.coerceIn(0f, 1f))
+    }
+
+    fun triggerMetronomeClick(accent: Boolean) {
+        metroTrigger.set(if (accent) 2 else 1)
+    }
+
+    fun setMetronomeVolume(volume: Float) {
+        metroVolumeRef.set(volume.coerceIn(0f, 1f))
     }
 
     fun setHoldMode(enabled: Boolean) {
@@ -401,7 +416,30 @@ class SynthEngine {
             scopeWritePos.set(writePos)
             peakLevel = max(blockPeak, peakLevel * 0.85f)
 
+            // Record clean synth mix without metronome click bleed
             wavRecorder?.onPcmBlock(pcmBuffer, pcmBuffer.size)
+
+            // Mix dry woodblock metronome click for live monitoring only
+            val trigger = metroTrigger.getAndSet(0)
+            if (trigger > 0) {
+                metroPhase = 0f
+                metroFreq = if (trigger == 2) 1320f else 880f
+                metroEnv = if (trigger == 2) 1.0f else 0.72f
+            }
+            if (metroEnv > 0.002f) {
+                val vol = metroVolumeRef.get() * 0.55f
+                val phaseInc = metroFreq * INV_SR
+                for (i in 0 until BLOCK_SIZE) {
+                    val click = (sin(metroPhase * TWO_PI) + 0.35f * sin(metroPhase * TWO_PI * 2.1f)) * metroEnv * vol
+                    metroPhase = wrapPhase(metroPhase + phaseInc)
+                    metroEnv *= 0.9968f // crisp ~25ms exponential decay
+                    val sampleDelta = (click * 32767f).toInt()
+                    val l = (pcmBuffer[i * 2].toInt() + sampleDelta).coerceIn(-32767, 32767).toShort()
+                    val r = (pcmBuffer[i * 2 + 1].toInt() + sampleDelta).coerceIn(-32767, 32767).toShort()
+                    pcmBuffer[i * 2] = l
+                    pcmBuffer[i * 2 + 1] = r
+                }
+            }
 
             val written = track.write(pcmBuffer, 0, pcmBuffer.size)
             if (written < 0) {
