@@ -1,0 +1,6 @@
+{
+  "name": "GlideSynth",
+  "description": "Lightweight, real-time polyphonic microtonal synthesizer with continuous gradient pitch ribbon and flat-notation scale mapping.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

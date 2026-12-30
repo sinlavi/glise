@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">GlideSynth</string>
+    <string name="cd_osc_tab">Oscillator controls</string>
+    <string name="cd_filter_tab">Filter and envelope controls</string>
+    <string name="cd_fx_tab">Modulation and effects controls</string>
+    <string name="cd_scale_tab">Scale mapping controls</string>
+    <string name="cd_presets">Open preset library</string>
+    <string name="cd_hold">Toggle hold drone mode</string>
+    <string name="cd_panic">Stop all active voices</string>
+    <string name="cd_octave_down">Shift octave down</string>
+    <string name="cd_octave_up">Shift octave up</string>
+    <string name="cd_ribbon_toggle">Toggle single or dual ribbon</string>
+    <string name="cd_save_preset">Save current patch</string>
+    <string name="cd_delete_preset">Delete custom preset</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_pitch_ribbon">Continuous microtonal pitch ribbon. Slide horizontally for smooth pitch gliding and vertically for filter timbre expression.</string>
+    <string name="tab_osc">OSC</string>
+    <string name="tab_filter">FILT</string>
+    <string name="tab_fx">FX</string>
+    <string name="tab_scale">SCALE</string>
+    <string name="label_hold">HOLD</string>
+    <string name="label_presets">PATCH</string>
+    <string name="label_single">1X</string>
+    <string name="label_dual">2X</string>
+    <string name="label_octave">OCT</string>
+    <string name="label_save_patch">Save Patch</string>
+    <string name="label_patch_name">Patch name</string>
+    <string name="label_factory_presets">Factory Patches</string>
+    <string name="label_user_presets">Saved Patches</string>
+    <string name="label_cancel">Cancel</string>
+    <string name="label_save">Save</string>
+    <string name="label_reset">Reset</string>
+    <string name="hint_slide_pitch">Slide horizontally for microtonal pitch • Vertically for timbre</string>
+</resources>
